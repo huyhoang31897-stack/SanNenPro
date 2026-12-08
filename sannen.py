@@ -1477,13 +1477,14 @@ def write_excel(path, zones, cfg, bal, Q, K, T=None, X=None):
     from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
     from openpyxl.utils import get_column_letter as CL
 
-    NAVY, TEAL, GREY = "1F3864", "D9E7F5", "F2F2F2"
-    thin = Side(style="thin", color="BFBFBF")
+    # kiểu bảng tính thông thường: chữ đen, tiêu đề cột nền xám nhạt, dòng tổng nền xám rất nhạt
+    NAVY, TEAL, GREY = "000000", "F2F2F2", "F2F2F2"
+    thin = Side(style="thin", color="000000")
     B = Border(left=thin, right=thin, top=thin, bottom=thin)
     fn = "Arial"
     def head(c):
-        c.font = Font(name=fn, bold=True, color="FFFFFF", size=10)
-        c.fill = PatternFill("solid", fgColor=NAVY)
+        c.font = Font(name=fn, bold=True, color="000000", size=10)
+        c.fill = PatternFill("solid", fgColor="D9D9D9")
         c.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
         c.border = B
     def body(c, nf=None, bold=False, fill=None):
@@ -1498,7 +1499,7 @@ def write_excel(path, zones, cfg, bal, Q, K, T=None, X=None):
         ws["A1"].font = Font(name=fn, bold=True, size=14, color=NAVY)
         if sub:
             ws["A2"] = sub
-            ws["A2"].font = Font(name=fn, italic=True, size=10, color="595959")
+            ws["A2"].font = Font(name=fn, italic=True, size=10, color="000000")
 
     wb = Workbook()
     ws = wb.active
@@ -1612,7 +1613,6 @@ def write_excel(path, zones, cfg, bal, Q, K, T=None, X=None):
         body(ws.cell(r, 6, b), nf, bold)
         r += 1
     line("Hệ số K (đào / đắp đã đầm)", K, f"=E{kr}", "0.00")
-    ws.cell(kr, 5).fill = PatternFill("solid", fgColor="FFF2CC")
     a0 = r
     line("V đắp trong ranh", f"=H{tot}", f"=J{tot}")
     line("V đào trong ranh", f"=I{tot}", f"=K{tot}")
@@ -1671,6 +1671,12 @@ def write_excel(path, zones, cfg, bal, Q, K, T=None, X=None):
     ch.y_axis.delete = False
     ch.add_data(Reference(s, min_col=2, max_col=3, min_row=4, max_row=r - 1), titles_from_data=True)
     ch.set_categories(Reference(s, min_col=1, min_row=5, max_row=r - 1))
+    for sr, dash in zip(ch.series, ("solid", "dash")):    # hai đường đen: liền = đắp, nét đứt = đào
+        sr.graphicalProperties.line.solidFill = "000000"
+        sr.graphicalProperties.line.width = 19050
+        sr.graphicalProperties.line.prstDash = dash
+        sr.smooth = False
+    ch.legend.position = "b"
     s.add_chart(ch, "F4")
     s.sheet_view.showGridLines = False
 
@@ -1720,10 +1726,10 @@ def write_excel(path, zones, cfg, bal, Q, K, T=None, X=None):
 
     # Kiểm tra
     s = wb.create_sheet("Kiểm tra")
-    title(s, "KIỂM TRA SỐ LIỆU / Quality checks")
+    title(s, "KIỂM TRA SỐ LIỆU / Data checks")
     for i, t in enumerate(["Mức", "Hạng mục", "Nội dung"]):
         head(s.cell(3, 1 + i, t))
-    colr = {"OK": "E2EFDA", "CẢNH BÁO": "FFF2CC", "LỖI": "F8CBAD", "ĐÃ SỬA": "DDEBF7"}
+    colr = {"OK": None, "CẢNH BÁO": None, "LỖI": None, "ĐÃ SỬA": None}
     for i, (lv, tp, tx) in enumerate(Q):
         body(s.cell(4 + i, 1, lv), fill=colr[lv])
         body(s.cell(4 + i, 2, tp))
@@ -1788,9 +1794,9 @@ def recalc_excel(path):
 
 # ---------------------------------------------------------------- Bản vẽ DXF
 LAYERS = {
-    "SN-RanhGioi": 1, "SN-Luoi": 8, "SN-DiemDo": 9, "SN-Nut": 7, "SN-DuongKhong": 6,
-    "SN-Dap": 3, "SN-Dao": 1, "SN-O": 7, "SN-Bang": 7, "SN-Taluy": 30, "SN-HoMong": 5,
-    "SN-TIN-TuNhien": 92, "SN-TIN-ThietKe": 10, "SN-DiemTK": 10,
+    "SN-RanhGioi": 7, "SN-Luoi": 8, "SN-DiemDo": 8, "SN-Nut": 7, "SN-DuongKhong": 7,
+    "SN-Dap": 254, "SN-Dao": 8, "SN-O": 7, "SN-Bang": 7, "SN-Taluy": 8, "SN-HoMong": 7,
+    "SN-TIN-TuNhien": 9, "SN-TIN-ThietKe": 9, "SN-DiemTK": 8,
 }
 
 
@@ -1820,7 +1826,7 @@ def write_dxf(path, zones, pts, cfg, K, bal, T=None, X=None, tin=None):
     ob = doc.blocks.new("SN_O")
     for i, tag in enumerate(("TEN", "SDAP", "SDAO", "VDAP", "VDAO")):
         h = th * (1.2 if i == 0 else 0.9)
-        ob.add_attdef(tag, (0, 0), dxfattribs={**txt, "height": h, "color": 2 if i == 0 else 7}).set_placement(
+        ob.add_attdef(tag, (0, 0), dxfattribs={**txt, "height": h, "color": 7}).set_placement(
             (0, (2 - i) * th * 1.35), align=TextEntityAlignment.MIDDLE_CENTER)
 
     msp = doc.modelspace()
@@ -1852,10 +1858,12 @@ def write_dxf(path, zones, pts, cfg, K, bal, T=None, X=None, tin=None):
             for x, y, zz in d.kw["pts"]:
                 msp.add_text(f"{zz:.3f}", dxfattribs={"layer": "SN-DiemTK", "style": "SN", "height": th * 0.55, "insert": (x, y)})
 
-    def hatch(p, layer, color):
-        h = msp.add_hatch(color=color, dxfattribs={"layer": layer})
+    def hatch(p, layer, kind):
+        # đắp: nền xám nhạt; đào: gạch chéo ANSI31. In đen trắng vẫn phân biệt được
+        h = msp.add_hatch(color=256, dxfattribs={"layer": layer})
+        if kind == "dao":
+            h.set_pattern_fill("ANSI31", scale=cfg["step"] * 0.04)
         h.paths.add_polyline_path([tuple(q) for q in p], is_closed=True)
-        h.transparency = 0.6
 
     for z in zones:
         msp.add_lwpolyline(list(z["poly"].exterior.coords[:-1]), close=True,
@@ -1864,9 +1872,9 @@ def write_dxf(path, zones, pts, cfg, K, bal, T=None, X=None, tin=None):
         for c in z["cells"]:
             msp.add_lwpolyline([tuple(q) for q in c["xy"]], close=True, dxfattribs={"layer": "SN-Luoi"})
             for p, _ in c["fill"]:
-                hatch(p, "SN-Dap", 3)
+                hatch(p, "SN-Dap", "dap")
             for p, _ in c["cut"]:
-                hatch(p, "SN-Dao", 1)
+                hatch(p, "SN-Dao", "dao")
             for a, b in c["zero"]:
                 msp.add_line(a, b, dxfattribs={"layer": "SN-DuongKhong"})
             for q, zn, zt in zip(c["xy"], c["zn"], c["zt"]):
@@ -1924,7 +1932,7 @@ def write_dxf(path, zones, pts, cfg, K, bal, T=None, X=None, tin=None):
         msp.add_line((xx, y0), (xx, y0 - nr * rh), dxfattribs={"layer": "SN-Bang"})
     # chú giải
     ly = y0 - (nr + 1.5) * rh
-    notes = [("Đắp / Fill", 3), ("Đào / Cut", 1)]
+    notes = [("Đắp / Fill", "dap"), ("Đào / Cut", "dao")]
     for i, (s, col) in enumerate(notes):
         y = ly - i * rh
         hatch([(x0, y), (x0 + u, y), (x0 + u, y + rh * .6), (x0, y + rh * .6)], "SN-Bang", col)
@@ -1936,99 +1944,113 @@ def write_dxf(path, zones, pts, cfg, K, bal, T=None, X=None, tin=None):
 
 # ---------------------------------------------------------------- PDF báo cáo
 def write_pdf(path, zones, cfg, K, bal, Q, T=None, X=None):
+    """Báo cáo PDF khổ A4 ngang, trình bày đen trắng như bản vẽ: đắp tô xám nhạt, đào gạch chéo."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.backends.backend_pdf import PdfPages
     from matplotlib.collections import PolyCollection, LineCollection
-    from matplotlib.colors import TwoSlopeNorm
+    from matplotlib.patches import Patch
     import logging
     logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)
     plt.rcParams["font.family"] = ["Arial", "DejaVu Sans"]
-    polys, vals = [], []
+    plt.rcParams["hatch.linewidth"] = 0.4
+    fills, cuts = [], []
     for z in zones:
         for c in z["cells"]:
-            for parts, sgn in ((c["fill"], 1), (c["cut"], -1)):
-                for p, hh in parts:
-                    polys.append(np.array(p))
-                    vals.append(sgn * float(np.mean(hh)))
-    vals = np.array(vals)
-    vm = max(abs(vals).max(), 0.01)
+            fills += [np.array(p) for p, _ in c["fill"]]
+            cuts += [np.array(p) for p, _ in c["cut"]]
+    name = cfg["project"] or "SAN NỀN"
+    def head(fig, text):
+        fig.text(0.04, 0.955, text, fontsize=12, weight="bold")
+        fig.text(0.04, 0.93, name, fontsize=9)
+        fig.add_artist(plt.Line2D([0.04, 0.96], [0.922, 0.922], color="k", lw=0.8))
     with PdfPages(path) as pdf:
-        fig, ax = plt.subplots(figsize=(11.69, 8.27))
-        pc = PolyCollection(polys, array=vals, cmap="RdYlGn", norm=TwoSlopeNorm(0, -vm, vm), edgecolors="none")
-        ax.add_collection(pc)
+        fig = plt.figure(figsize=(11.69, 8.27))
+        head(fig, "MẶT BẰNG ĐÀO ĐẮP THEO Ô LƯỚI")
+        ax = fig.add_axes([0.04, 0.08, 0.92, 0.82])
+        ax.add_collection(PolyCollection(fills, facecolors="0.82", edgecolors="none"))
+        ax.add_collection(PolyCollection(cuts, facecolors="white", edgecolors="0.25", hatch="////", linewidths=0))
         for z in zones:
-            ax.add_collection(LineCollection([c["xy"].tolist() + [c["xy"][0].tolist()] for c in z["cells"]], colors="#00000022", linewidths=.25))
+            ax.add_collection(LineCollection([c["xy"].tolist() + [c["xy"][0].tolist()] for c in z["cells"]], colors="0.45", linewidths=.2))
+            for c in z["cells"]:
+                for a, b in c["zero"]:
+                    ax.plot([a[0], b[0]], [a[1], b[1]], color="k", lw=.6, ls="--")
             x, y = z["poly"].exterior.xy
-            ax.plot(x, y, color="#1F3864", lw=1.1)
+            ax.plot(x, y, color="k", lw=1.2)
             p = z["poly"].representative_point()
-            ax.text(p.x, p.y, z["name"], ha="center", va="center", fontsize=9, weight="bold", color="#1F3864", rotation=text_rot(zones[0]["rot"]))
+            if len(zones) > 1:
+                ax.text(p.x, p.y, z["name"], ha="center", va="center", fontsize=9, weight="bold", rotation=text_rot(zones[0]["rot"]))
         if T:
             for a in T["lines"]:
-                ax.plot(a[:, 0], a[:, 1], color="#B45F06", lw=.9, ls="--")
+                ax.plot(a[:, 0], a[:, 1], color="k", lw=.7, ls="-.")
         ax.set_aspect("equal")
         ax.autoscale_view()
-        ax.set_title(f"{cfg['project'] or 'San nền'}: chiều cao đắp (+) / đào (-) theo ô", fontsize=13, weight="bold", color="#1F3864", loc="left")
-        ax.set_xlabel("X (m)")
-        ax.set_ylabel("Y (m)")
+        ax.set_xlabel("X (m)", fontsize=8)
+        ax.set_ylabel("Y (m)", fontsize=8)
+        ax.tick_params(labelsize=7)
         ax.ticklabel_format(useOffset=False, style="plain")
-        fig.colorbar(pc, ax=ax, shrink=.7, label="h = TK - TN (m)")
-        fig.tight_layout()
+        hs = [Patch(facecolor="0.82", edgecolor="k", lw=.5, label="Đắp"),
+              Patch(facecolor="white", edgecolor="k", lw=.5, hatch="////", label="Đào"),
+              plt.Line2D([], [], color="k", lw=.6, ls="--", label="Đường h = 0")]
+        ax.legend(handles=hs, loc="lower right", fontsize=8, frameon=True, edgecolor="k", fancybox=False)
         pdf.savefig(fig)
         plt.close(fig)
 
-        fig, (a1, a2) = plt.subplots(2, 1, figsize=(11.69, 8.27), gridspec_kw=dict(height_ratios=[1.1, 1]))
+        fig = plt.figure(figsize=(11.69, 8.27))
+        head(fig, "TỔNG HỢP KHỐI LƯỢNG SAN NỀN")
+        a1 = fig.add_axes([0.04, 0.52, 0.92, 0.38])
         a1.axis("off")
-        a1.set_title("Tổng hợp khối lượng (m³)", loc="left", fontsize=13, weight="bold", color="#1F3864")
-        hdr = ["Khu vực", "Cao độ TK", "Diện tích (m²)", "V đắp ô", "V đào ô", "V đắp TIN", "V đào TIN"]
-        rows = [[z["name"], z["design"].text()[:20], f"{z['area']:,.1f}", f"{z['vf']:,.1f}", f"{z['vc']:,.1f}", f"{z['tvf']:,.1f}", f"{z['tvc']:,.1f}"] for z in zones]
+        hdr = ["Khu vực", "Cao độ TK (m)", "Diện tích (m²)", "V đắp lưới ô (m³)", "V đào lưới ô (m³)", "V đắp TIN (m³)", "V đào TIN (m³)"]
+        rows = [[z["name"], z["design"].text()[:24], f"{z['area']:,.1f}", f"{z['vf']:,.2f}", f"{z['vc']:,.2f}", f"{z['tvf']:,.2f}", f"{z['tvc']:,.2f}"] for z in zones]
         tf, tc, ts = (float(T["vf"].sum()), float(T["vc"].sum()), float(T["sf"].sum() + T["sc"].sum())) if T else (0, 0, 0)
         if T:
-            rows.append(["Taluy", "", f"{ts:,.1f}", f"{tf:,.1f}", f"{tc:,.1f}", f"{tf:,.1f}", f"{tc:,.1f}"])
+            rows.append(["Taluy", "", f"{ts:,.1f}", f"{tf:,.2f}", f"{tc:,.2f}", f"{tf:,.2f}", f"{tc:,.2f}"])
         pv = sum(p["v"] for p in X["pits"]) if X else 0
         cv = sum(p["v"] for p in X["piles"]) if X else 0
         if pv:
-            rows.append(["Hố móng", "", "", "0.0", f"{pv:,.1f}", "0.0", f"{pv:,.1f}"])
+            rows.append(["Hố móng", "", "", "0.00", f"{pv:,.2f}", "0.00", f"{pv:,.2f}"])
         if cv:
-            rows.append(["Cọc", "", "", "0.0", f"{cv:,.1f}", "0.0", f"{cv:,.1f}"])
+            rows.append(["Cọc", "", "", "0.00", f"{cv:,.2f}", "0.00", f"{cv:,.2f}"])
         s = lambda k: sum(z[k] for z in zones)
         ex = tc + pv + cv
-        rows.append(["TỔNG", "", f"{s('area') + ts:,.1f}", f"{s('vf') + tf:,.1f}", f"{s('vc') + ex:,.1f}", f"{s('tvf') + tf:,.1f}", f"{s('tvc') + ex:,.1f}"])
+        rows.append(["Tổng cộng", "", f"{s('area') + ts:,.1f}", f"{s('vf') + tf:,.2f}", f"{s('vc') + ex:,.2f}", f"{s('tvf') + tf:,.2f}", f"{s('tvc') + ex:,.2f}"])
         t = a1.table(cellText=rows, colLabels=hdr, loc="upper center", cellLoc="center")
         t.auto_set_font_size(False)
         t.set_fontsize(9)
-        t.scale(1, 1.25)
+        t.scale(1, 1.4)
         for (i, j), c in t.get_celld().items():
-            c.set_edgecolor("#BFBFBF")
+            c.set_edgecolor("k")
+            c.set_linewidth(.5)
             if i == 0:
-                c.set_facecolor("#1F3864")
-                c.set_text_props(color="w", weight="bold")
-            elif i == len(rows):
-                c.set_facecolor("#D9E7F5")
+                c.set_facecolor("0.85")
                 c.set_text_props(weight="bold")
+            elif i == len(rows):
+                c.set_text_props(weight="bold")
+        lv = f"{bal[0]:{'.3f' if bal_mode(bal) == 'level' else '+.3f'}}"
+        a1.text(0, 0.02, ("Cao độ san phẳng để cân bằng đào đắp" if bal_mode(bal) == "level" else "Dịch mặt thiết kế để cân bằng đào đắp")
+                + f" (K = {K}): {lv} m", fontsize=9, transform=a1.transAxes)
+        a2 = fig.add_axes([0.08, 0.08, 0.6, 0.36])
         tt, vf, vc = map(np.array, zip(*bal[1]))
-        a2.plot(tt, vf, color="#2E7D32", lw=2, label="V đắp")
-        a2.plot(tt, vc, color="#C62828", lw=2, label="V đào")
-        a2.axvline(bal[0], color="#1F3864", ls="--", lw=1)
-        a2.text(bal[0], a2.get_ylim()[1] * .92, f"  Cân bằng trong ranh {bal[0]:{'.3f' if bal_mode(bal) == 'level' else '+.3f'}} m (K={K})", color="#1F3864", fontsize=10)
-        a2.set_xlabel("Cao độ san phẳng (m)" if bal_mode(bal) == "level" else "Dịch mặt thiết kế (m)")
-        a2.set_ylabel("m³")
-        a2.grid(alpha=.3)
-        a2.legend(frameon=False)
-        fig.tight_layout()
+        a2.plot(tt, vf, color="k", lw=1.2, label="V đắp")
+        a2.plot(tt, vc, color="k", lw=1.2, ls="--", label="V đào")
+        a2.axvline(bal[0], color="k", ls=":", lw=.8)
+        a2.set_xlabel("Cao độ san phẳng (m)" if bal_mode(bal) == "level" else "Dịch mặt thiết kế (m)", fontsize=8)
+        a2.set_ylabel("Khối lượng (m³)", fontsize=8)
+        a2.tick_params(labelsize=7)
+        a2.grid(color="0.85", lw=.4)
+        a2.legend(fontsize=8, frameon=True, edgecolor="k", fancybox=False)
         pdf.savefig(fig)
         plt.close(fig)
 
         bad = [q for q in Q if q[0] != "OK"]
         if bad:
-            fig, ax = plt.subplots(figsize=(11.69, 8.27))
-            ax.axis("off")
-            ax.set_title("Các điểm cần kiểm tra", loc="left", fontsize=13, weight="bold", color="#1F3864")
-            y = .97
-            for lv, tp, tx in bad[:32]:
-                ax.text(0, y, f"[{lv}] {tp}: {tx}"[:150], fontsize=9, color="#C62828" if lv == "LỖI" else "#7F6000", transform=ax.transAxes)
-                y -= .03
+            fig = plt.figure(figsize=(11.69, 8.27))
+            head(fig, "GHI CHÚ VỀ SỐ LIỆU")
+            y = .89
+            for k, (lv, tp, tx) in enumerate(bad[:30], 1):
+                fig.text(0.04, y, f"{k}. {tp}: {tx}"[:160], fontsize=9)
+                y -= .027
             pdf.savefig(fig)
             plt.close(fig)
 

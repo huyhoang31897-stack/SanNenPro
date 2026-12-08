@@ -43,7 +43,7 @@ Tên layer tùy ý, chương trình tự nhận. Nhận sai thì bấm **Đọc 
 |---|---|
 | `SanNen_KhoiLuong.xlsx` | Bảng từng khu, tổng hợp, cân đối đất theo K, cân bằng đào đắp, taluy, hố móng, cọc, kiểm tra số liệu |
 | `SanNen_MatBang.dwg` | Lưới, cao độ nút, đào đắp từng ô, đường 0, chân taluy |
-| `SanNen_BaoCao.pdf` | Bản đồ đào đắp, tổng hợp, đường cong cân bằng, cảnh báo |
+| `SanNen_BaoCao.pdf` | Mặt bằng đào đắp, bảng tổng hợp, đường cong cân bằng, ghi chú số liệu. Trình bày đen trắng: đắp tô xám, đào gạch chéo |
 | `SanNen_KetQua.json` | Toàn bộ số liệu cho AI hoặc phần mềm khác đọc |
 | `SanNen_3D.dwg` | Từ bản 2.4, chạy bằng Python hoặc AI. Mô hình 3D solid trong AutoCAD: nền, khối đắp, khối đào, bóc phong hoá, hố móng, cọc, có hình tách khối. Chọn khối gõ `MASSPROP` ra đúng thể tích bảng tính |
 | `SanNen_3D.html` | Mô hình 3D xem trên trình duyệt: thanh kéo cao độ, cân bằng, mặt cắt, bấm ô xem khối lượng |
@@ -65,7 +65,7 @@ Tên layer tùy ý, chương trình tự nhận. Nhận sai thì bấm **Đọc 
 
 ## Đã kiểm tra
 
-30 phép kiểm tra có đáp số tính tay đều đạt (`test_sannen.py`), gồm taluy, hố móng, cọc, bóc phong hoá và cân bằng. Đối chiếu với HML trên 649 ô của một công trình thực tế, 617 ô lệch không quá 0,02. 32 ô còn lại lệch do làm tròn cao độ nút hoặc do đỉnh có h = 0.
+55 phép kiểm tra có đáp số tính tay đều đạt (`test_sannen.py`), gồm taluy, hố móng, cọc, bóc phong hoá và cân bằng. Đối chiếu với HML trên 649 ô của một công trình thực tế, 617 ô lệch không quá 0,02. 32 ô còn lại lệch do làm tròn cao độ nút hoặc do đỉnh có h = 0.
 
 ## Ví dụ thực tế
 
@@ -76,6 +76,14 @@ Khu đất 7 khu vực, khoảng 16.400 m², đã tính bằng HML. Chạy lại
 | Đắp | 1.198,61 | 1.268,92 |
 | Đào | 3.602,83 | 3.593,54 |
 | Đất thừa, K = 1 | 2.404,22 | 2.324,62 |
+
+## Bộ bản vẽ báo cáo A3
+
+`baocao_a3.py` dựng bộ bản vẽ A3 từ thư mục kết quả: mặt bằng đào đắp theo ô (ghi chiều cao đắp/đào từng ô), cân đối đất, thông số tính và bảng tính chi tiết từng ô. Khung tên lấy nguyên từ một trang PDF A3 của dự án.
+
+```bash
+python baocao_a3.py --kq KetQua --khung khung_ten.pdf --cong-trinh "SAN NỀN KHU A" --ma SN-A --ghi-chu ghichu.txt --out BaoCao_A3.pdf
+```
 
 ## Trong AutoCAD
 
