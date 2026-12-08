@@ -28,7 +28,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 from matplotlib.collections import LineCollection, PolyCollection
 from matplotlib.patches import Patch
-from shapely.geometry import Polygon as SPoly
+from shapely.geometry import Point, Polygon as SPoly
+from shapely.ops import unary_union
 
 W, H = 1190.55, 841.89          # A3 ngang, pt
 X0, X1 = 34, 1048               # vùng vẽ bên trái khung tên
@@ -87,6 +88,11 @@ def load(kq):
                diem3=[tuple(e.dxf.location) for e in msp if e.dxf.layer == "SN-DiemDo" and e.dxftype() == "POINT"],
                diemtk=[(e.dxf.insert[0], e.dxf.insert[1], float(e.dxf.text)) for e in msp if e.dxf.layer == "SN-DiemTK" and e.dxftype() == "TEXT"],
                names=names)
+    # điểm đo nằm ngoài ranh giới: (chỉ số, khoảng cách tới ranh), xếp theo dọc khu đất
+    U = unary_union([SPoly(r).buffer(0) for r in geo["ranh"]])
+    ng = [(i, U.exterior.distance(Point(x, y)) if U.geom_type == "Polygon" else U.boundary.distance(Point(x, y)))
+          for i, (x, y, _) in enumerate(geo["diem3"]) if not U.buffer(0.01).contains(Point(x, y))]
+    geo["ngoai"] = ng
     return R, zones, bal, checks, geo
 
 
@@ -234,9 +240,19 @@ def plan_figure(geo, rows, ang, w_in, h_in, nhan=True):
     for r in geo["ranh"]:
         q = rot(np.vstack([r, r[:1]]))
         ax.plot(q[:, 0], q[:, 1], color="k", lw=1.1)
-    if geo["diem"]:
-        D = rot(geo["diem"])
-        ax.plot(D[:, 0], D[:, 1], "k+", ms=2.2, mew=0.4, clip_on=True)
+    xin, xout = None, None
+    if geo["diem3"]:
+        P3 = np.asarray(geo["diem3"], float)
+        D = rot(P3[:, :2])
+        ngoai = geo["ngoai"]
+        trong = ~np.isin(np.arange(len(P3)), [k for k, *_ in ngoai])
+        ax.plot(D[trong, 0], D[trong, 1], "+", color="#1f3f73", ms=2.6, mew=0.45)
+        for (x, y), z in zip(D[trong], P3[trong, 2]):
+            ax.text(x + 0.5, y + 0.4, f"{z:.3f}".replace(".", ","), fontsize=2.8, color="#1f3f73", ha="left", va="bottom")
+        for k, (i, *_ ) in enumerate(ngoai, 1):
+            x, y = D[i]
+            ax.plot(x, y, "o", mfc="white", mec="#1f3f73", ms=3.2, mew=0.6)
+            ax.text(x + 0.9, y + 0.5, f"N{k}: {P3[i, 2]:.3f}".replace(".", ","), fontsize=3.4, color="#1f3f73", weight="bold", ha="left", va="bottom")
     if nhan:
         h = {r[0]: float(np.mean(r[5:9]) - np.mean(r[1:5])) for r in rows}
         for n, xy in geo["names"].items():
@@ -249,8 +265,10 @@ def plan_figure(geo, rows, ang, w_in, h_in, nhan=True):
                 q = rot([xy])[0]
                 ax.text(q[0], q[1] + 1.4, n, fontsize=2.2, ha="center", va="bottom", color="0.3")
     Rb = rot(np.vstack(geo["ranh"]))
-    pad = 0.03 * np.ptp(Rb[:, 0])
-    ax.set_xlim(Rb[:, 0].min() - pad, Rb[:, 0].max() + pad)
+    if geo["ngoai"]:                       # mở khung để thấy cả điểm đo ngoài ranh
+        Rb = np.vstack([Rb, rot(np.asarray(geo["diem3"], float)[[k for k, *_ in geo["ngoai"]], :2])])
+    pad = 0.02 * np.ptp(Rb[:, 0])
+    ax.set_xlim(Rb[:, 0].min() - pad, Rb[:, 0].max() + 4 * pad)
     ax.set_ylim(Rb[:, 1].min() - pad, Rb[:, 1].max() + pad)
     ax.set_aspect("equal")
     ax.axis("off")
@@ -258,8 +276,9 @@ def plan_figure(geo, rows, ang, w_in, h_in, nhan=True):
           Patch(facecolor=CM_DAO(0.55), edgecolor="k", lw=.4, label=f"Đào (đậm dần đến {mc:.2f} m)".replace(".", ",")),
           plt.Line2D([], [], color="k", lw=.6, ls="--", label="Đường không đào không đắp"),
           plt.Line2D([], [], color="k", lw=1.1, label="Ranh giới tính khối lượng"),
-          plt.Line2D([], [], color="k", marker="+", ls="", ms=4, mew=.6, label="Điểm đo cao độ")]
-    ax.legend(handles=hs, loc="upper left", bbox_to_anchor=(0, -0.01), ncol=5, fontsize=6.5, frameon=False)
+          plt.Line2D([], [], color="#1f3f73", marker="+", ls="", ms=4, mew=.6, label="Điểm đo, cao độ (m)"),
+          plt.Line2D([], [], color="#1f3f73", marker="o", mfc="white", ls="", ms=4, mew=.6, label="Điểm đo ngoài ranh (N1, N2...)")]
+    ax.legend(handles=hs, loc="upper left", bbox_to_anchor=(0, -0.01), ncol=6, fontsize=6.2, frameon=False)
     return fig
 
 
@@ -271,6 +290,8 @@ def build(a):
         o.update(json.loads(Path(a.o_khung).read_text(encoding="utf-8")))
     D = Doc(a.khung, a.ma, a.cong_trinh, o)
     ang = main_angle(geo["ranh"])
+    ca, sa = math.cos(math.radians(ang)), math.sin(math.radians(ang))
+    geo["ngoai"].sort(key=lambda t: geo["diem3"][t[0]][0] * ca + geo["diem3"][t[0]][1] * sa)
     rows_all = [r for v in zones.values() for r in v]
     z0 = R["zones"][0]
     td = z0["design"]
@@ -294,6 +315,15 @@ def build(a):
     bl = R["balance"]["level_inside"]
     txt(p, X0, y + 16, f"Hệ số K = {vn(R['params']['k'] or 1, 2)}.  Đất thừa (+) / thiếu (-) theo TIN: {vn(T['surplus_tin_m3'])} m³.  "
         f"Cao độ san phẳng để cân bằng đào đắp: {vn(bl, 3)} m.", 8)
+    if geo["ngoai"]:
+        xc = 752
+        txt(p, xc, 492, "ĐIỂM ĐO NGOÀI RANH GIỚI", 9, True)
+        oc = [("Điểm", 30, 1), ("X (m)", 72, 2), ("Y (m)", 78, 2), ("Z (m)", 48, 2), ("Cách ranh (m)", 62, 2)]
+        od = [[f"N{k}", vn(geo["diem3"][i][0], 2), vn(geo["diem3"][i][1], 2), vn(geo["diem3"][i][2], 3), vn(d, 1)]
+              for k, (i, d) in enumerate(geo["ngoai"], 1)]
+        rh_ = min(11.5, 290 / max(len(od), 1))
+        yo = table(p, xc, 498, oc, od, rh=rh_, size=min(6.8, rh_ * 0.68))
+        txt(p, xc, yo + 11, "Các điểm này dùng để nội suy cao độ tự nhiên sát mép ranh.", 6.8)
     notes = [l.strip() for l in Path(a.ghi_chu).read_text(encoding="utf-8").splitlines() if l.strip()] if a.ghi_chu else []
     if notes:
         txt(p, X0, y + 40, "GHI CHÚ:", 8.5, True)
