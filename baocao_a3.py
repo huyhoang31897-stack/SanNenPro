@@ -1,7 +1,7 @@
 """Bộ bản vẽ báo cáo san nền khổ A3 từ kết quả SanNenPro.
 
-Trình bày đen trắng như bản vẽ thi công: đắp tô xám nhạt, đào gạch chéo,
-bảng kẻ ô đen, không dùng màu. Khung tên lấy nguyên từ một trang PDF khổ A3
+Mặt bằng và mô hình 3D tô xanh (đắp) và đỏ (đào), đậm dần theo chiều dày;
+bảng kẻ ô đen. Mọi trang có nền trắng để xem đúng trên điện thoại. Khung tên lấy nguyên từ một trang PDF khổ A3
 của dự án (in từ AutoCAD), chương trình chỉ ghi thêm tên bản vẽ và số trang.
 
     python baocao_a3.py --kq <thư mục kết quả> --khung khung_ten.pdf \
@@ -84,6 +84,8 @@ def load(kq):
     geo = dict(ranh=lw("SN-RanhGioi"), luoi=lw("SN-Luoi"), dap=hatches("SN-Dap"), dao=hatches("SN-Dao"),
                zero=[((e.dxf.start[0], e.dxf.start[1]), (e.dxf.end[0], e.dxf.end[1])) for e in msp if e.dxf.layer == "SN-DuongKhong" and e.dxftype() == "LINE"],
                diem=[(e.dxf.location[0], e.dxf.location[1]) for e in msp if e.dxf.layer == "SN-DiemDo" and e.dxftype() == "POINT"],
+               diem3=[tuple(e.dxf.location) for e in msp if e.dxf.layer == "SN-DiemDo" and e.dxftype() == "POINT"],
+               diemtk=[(e.dxf.insert[0], e.dxf.insert[1], float(e.dxf.text)) for e in msp if e.dxf.layer == "SN-DiemTK" and e.dxftype() == "TEXT"],
                names=names)
     return R, zones, bal, checks, geo
 
@@ -106,6 +108,7 @@ class Doc:
 
     def page(self, ten):
         p = self.doc.new_page(width=W, height=H)
+        p.draw_rect(p.rect, color=None, fill=(1, 1, 1), overlay=False)   # nền trắng: trình xem trên điện thoại hiện vùng trong suốt thành màu đen
         if self.khung:
             p.show_pdf_page(p.rect, self.khung, 0)
         else:
@@ -188,6 +191,32 @@ def figpdf(fig):
     return F.open("pdf", b.getvalue())
 
 
+from matplotlib.colors import LinearSegmentedColormap
+CM_DAP = LinearSegmentedColormap.from_list("dap", ["#d8efd5", "#7cc47f", "#2e8540", "#155d27"])
+CM_DAO = LinearSegmentedColormap.from_list("dao", ["#f9d5d0", "#ea7c6f", "#c63a30", "#8e1c16"])
+
+
+def part_depths(geo, rows):
+    """Chiều dày đắp/đào trung bình của ô chứa từng mảnh tô (V/S của ô)."""
+    from shapely import STRtree, points
+    cells = [SPoly(p) for p in geo["luoi"]]
+    tree = STRtree(cells)
+    names = {}
+    for n, xy in geo["names"].items():
+        for i in tree.query(points(xy), predicate="intersects"):
+            names[int(i)] = n
+    info = {r[0]: r for r in rows}
+    def depth(parts, iv, ia):
+        out = []
+        for p in parts:
+            c = SPoly(p).representative_point()
+            idx = tree.query(c, predicate="intersects")
+            r = info.get(names.get(int(idx[0]))) if len(idx) else None
+            out.append(r[iv] / r[ia] if r and r[ia] > 1e-6 else 0.0)
+        return np.array(out)
+    return depth(geo["dap"], 11, 9), depth(geo["dao"], 12, 10)
+
+
 def plan_figure(geo, rows, ang, w_in, h_in, nhan=True):
     a = math.radians(-ang)
     allp = np.vstack(geo["ranh"])
@@ -195,8 +224,10 @@ def plan_figure(geo, rows, ang, w_in, h_in, nhan=True):
     Rm = np.array([[math.cos(a), -math.sin(a)], [math.sin(a), math.cos(a)]])
     rot = lambda P: (np.asarray(P, float) - c0) @ Rm.T
     fig, ax = plt.subplots(figsize=(w_in, h_in))
-    ax.add_collection(PolyCollection([rot(p) for p in geo["dap"]], facecolors="0.85", edgecolors="none"))
-    ax.add_collection(PolyCollection([rot(p) for p in geo["dao"]], facecolors="white", edgecolors="0.2", hatch="//////", linewidths=0))
+    hf, hc = part_depths(geo, rows)
+    mf, mc = max(hf.max(initial=0), 0.05), max(hc.max(initial=0), 0.05)
+    ax.add_collection(PolyCollection([rot(p) for p in geo["dap"]], facecolors=CM_DAP(0.1 + 0.6 * hf / mf), edgecolors="none"))
+    ax.add_collection(PolyCollection([rot(p) for p in geo["dao"]], facecolors=CM_DAO(0.1 + 0.6 * hc / mc), edgecolors="none"))
     ax.add_collection(LineCollection([np.vstack([rot(p), rot(p)[:1]]) for p in geo["luoi"]], colors="0.45", linewidths=0.2))
     if geo["zero"]:
         ax.add_collection(LineCollection([rot(np.array(s)) for s in geo["zero"]], colors="k", linewidths=0.6, linestyles="--"))
@@ -223,8 +254,8 @@ def plan_figure(geo, rows, ang, w_in, h_in, nhan=True):
     ax.set_ylim(Rb[:, 1].min() - pad, Rb[:, 1].max() + pad)
     ax.set_aspect("equal")
     ax.axis("off")
-    hs = [Patch(facecolor="0.85", edgecolor="k", lw=.4, label="Ô đắp"),
-          Patch(facecolor="white", edgecolor="k", lw=.4, hatch="//////", label="Ô đào"),
+    hs = [Patch(facecolor=CM_DAP(0.55), edgecolor="k", lw=.4, label=f"Đắp (đậm dần đến {mf:.2f} m)".replace(".", ",")),
+          Patch(facecolor=CM_DAO(0.55), edgecolor="k", lw=.4, label=f"Đào (đậm dần đến {mc:.2f} m)".replace(".", ",")),
           plt.Line2D([], [], color="k", lw=.6, ls="--", label="Đường không đào không đắp"),
           plt.Line2D([], [], color="k", lw=1.1, label="Ranh giới tính khối lượng"),
           plt.Line2D([], [], color="k", marker="+", ls="", ms=4, mew=.6, label="Điểm đo cao độ")]
@@ -276,8 +307,8 @@ def build(a):
     heading(p, "CÂN ĐỐI ĐẤT VÀ THÔNG SỐ TÍNH")
     fig, ax = plt.subplots(figsize=(6.6, 3.6))
     xs = [r[0] for r in bal]
-    ax.plot(xs, [r[1] for r in bal], color="k", lw=1.2, label="V đắp")
-    ax.plot(xs, [r[2] for r in bal], color="k", lw=1.2, ls="--", label="V đào")
+    ax.plot(xs, [r[1] for r in bal], color="#2e8540", lw=1.5, label="V đắp")
+    ax.plot(xs, [r[2] for r in bal], color="#c63a30", lw=1.5, label="V đào")
     ax.axvline(bl, color="k", lw=.7, ls=":")
     ax.set_xlabel("Cao độ san phẳng (m)", fontsize=8)
     ax.set_ylabel("Khối lượng (m³)", fontsize=8)
@@ -303,13 +334,72 @@ def build(a):
           ["Cách tính", "TIN (số chính), lưới ô (đối chiếu)"], ["Phần mềm", f"SanNenPro {R['version']}"]]
     txt(p, 600, y + 26, "THÔNG SỐ TÍNH", 9, True)
     y = table(p, 600, y + 32, pc, pr, rh=15, size=8)
+    yy = 410
     ck = [c for c in checks if c[0] != "OK"]
     if ck:
-        txt(p, X0, 410, "GHI CHÚ VỀ SỐ LIỆU", 9, True)
-        yy = 426
+        txt(p, X0, yy, "GHI CHÚ VỀ SỐ LIỆU", 9, True)
+        yy += 16
         for i, c in enumerate(ck, 1):
             txt(p, X0, yy, f"{i}. {c[1]}: {c[2]}", 7.5, w=X1 - X0)
             yy += 24
+    txt(p, X0, yy + 10, "KÝ HIỆU VIẾT TẮT", 9, True)
+    kh = [("TN", "Cao độ tự nhiên (mặt đất hiện trạng), m"), ("TK", "Cao độ thiết kế (mặt sau san nền), m"),
+          ("TN1-4, TK1-4", "Cao độ tại 4 góc ô lưới, m"), ("h", "Chiều cao đắp (+) / đào (-) = TK - TN, m"),
+          ("S đắp, S đào", "Diện tích phần đắp, phần đào trong ô, m²"), ("V đắp, V đào", "Khối lượng đắp, đào, m³"),
+          ("TIN", "Mạng tam giác nối các điểm đo, dựng bề mặt địa hình để tính khối lượng"),
+          ("Lưới ô", "Chia khu đất thành ô vuông, khối lượng ô = diện tích x chiều cao trung bình 4 góc"),
+          ("K", "Hệ số chuyển đổi đất đào sang đất đắp đã đầm"), ("KV", "Khu vực tính khối lượng"),
+          ("A-1, B-2...", "Tên ô lưới: chữ là hàng, số là cột")]
+    yk = yy + 18
+    for i, (k_, v_) in enumerate(kh):
+        col = i % 2
+        xk = X0 + col * 505
+        yr = yk + (i // 2) * 15
+        p.draw_rect(F.Rect(xk, yr, xk + 505, yr + 15), color=(0, 0, 0), width=0.3)
+        p.draw_line((xk + 90, yr), (xk + 90, yr + 15), color=(0, 0, 0), width=0.3)
+        txt(p, xk + 4, yr + 10.5, k_, 7.5, True)
+        txt(p, xk + 94, yr + 10.5, v_, 7.5)
+
+    # Trang 3D
+    if not a.no_3d:
+        try:
+            import tempfile, render3d
+            tmp = Path(tempfile.mkdtemp())
+            dz = [(x, y, z) for x, y, z in geo["diem3"]]
+            try:
+                tk_ = float(td.replace(",", "."))
+            except ValueError:
+                tk_ = geo["diemtk"] or None
+            r3 = render3d.render(dz, geo["ranh"], tk_, str(tmp / "tong.png"), str(tmp / "tach.png"), phong_dai=a.phong_dai) if tk_ else None
+        except Exception as e:      # máy không dựng được 3D thì bỏ trang này
+            print("Bỏ trang 3D:", e)
+            r3 = None
+        if r3:
+            i1, i2, hmf, hmc = r3
+            p = D.page("MÔ HÌNH 3D\nKHỐI ĐÀO ĐẮP")
+            heading(p, "MÔ HÌNH 3D KHỐI ĐÀO ĐẮP SAN NỀN",
+                    f"Cao độ phóng đại {vn(a.phong_dai, 0)} lần  |  Xanh: khối đắp, đỏ: khối đào, màu đậm dần theo chiều dày  |  Xám: nền đất")
+            p.insert_image(F.Rect(X0, 70, X1, 395), filename=i1, keep_proportion=True)
+            txt(p, (X0 + X1) / 2, 408, "HÌNH 1 - TỔNG THỂ KHỐI ĐẮP, ĐÀO TRÊN NỀN ĐẤT HIỆN TRẠNG", 8.5, True, 1)
+            p.insert_image(F.Rect(X0, 418, 720, 790), filename=i2, keep_proportion=True)
+            txt(p, (X0 + 720) / 2, 802, "HÌNH 2 - TÁCH KHỐI: KHỐI ĐẮP, ĐÀO (TRÊN) VÀ NỀN ĐẤT (DƯỚI)", 8.5, True, 1)
+            def bar(x, y, cm, mx, label):
+                n = 60
+                for i in range(n):
+                    c = cm(0.1 + 0.6 * i / (n - 1))[:3]
+                    p.draw_rect(F.Rect(x + i * 3, y, x + (i + 1) * 3, y + 10), color=None, fill=c)
+                p.draw_rect(F.Rect(x, y, x + 180, y + 10), color=(0, 0, 0), width=0.4)
+                txt(p, x, y - 4, label, 8, True)
+                txt(p, x, y + 20, "0", 7)
+                txt(p, x + 180, y + 20, vn(mx, 2) + " m", 7, align=2)
+            txt(p, 745, 440, "CHÚ THÍCH", 9, True)
+            bar(745, 460, CM_DAP, hmf, "Chiều dày đắp")
+            bar(745, 505, CM_DAO, hmc, "Chiều sâu đào")
+            p.draw_rect(F.Rect(745, 540, 765, 550), color=(0, 0, 0), width=0.4, fill=(0.79, 0.77, 0.73))
+            txt(p, 771, 548.5, "Nền đất hiện trạng", 8)
+            vt = [("Khối", 90, 0), ("Thể tích TIN (m³)", 110, 2)]
+            txt(p, 745, 580, "THỂ TÍCH", 9, True)
+            table(p, 745, 586, vt, [["Đắp", vn(T["fill_tin_m3"])], ["Đào", vn(T["cut_tin_m3"])]], rh=15, size=8)
 
     # Trang chi tiết
     dc = [("Tên ô", 50, 1)] + [(f"TN{i}", 55, 2) for i in range(1, 5)] + [(f"TK{i}", 55, 2) for i in range(1, 5)] + \
@@ -336,6 +426,8 @@ def main(argv=None):
     ap.add_argument("--cong-trinh", default="SAN NỀN", help="tên hạng mục ghi vào khung tên")
     ap.add_argument("--ma", default="SN", help="tiền tố số bản vẽ")
     ap.add_argument("--ghi-chu", help="file text, mỗi dòng một ghi chú")
+    ap.add_argument("--no-3d", action="store_true", help="không dựng trang 3D")
+    ap.add_argument("--phong-dai", type=float, default=8.0, help="hệ số phóng đại cao độ trên hình 3D")
     ap.add_argument("--ten-file", help="tên file ghi trong khung tên (ngắn, mặc định 24 ký tự đầu tên PDF)")
     ap.add_argument("--out", default="BaoCao_SanNen_A3.pdf")
     build(ap.parse_args(argv))

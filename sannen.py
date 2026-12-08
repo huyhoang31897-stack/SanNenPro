@@ -1671,10 +1671,9 @@ def write_excel(path, zones, cfg, bal, Q, K, T=None, X=None):
     ch.y_axis.delete = False
     ch.add_data(Reference(s, min_col=2, max_col=3, min_row=4, max_row=r - 1), titles_from_data=True)
     ch.set_categories(Reference(s, min_col=1, min_row=5, max_row=r - 1))
-    for sr, dash in zip(ch.series, ("solid", "dash")):    # hai đường đen: liền = đắp, nét đứt = đào
-        sr.graphicalProperties.line.solidFill = "000000"
+    for sr, col in zip(ch.series, ("2E8540", "C63A30")):    # đắp xanh, đào đỏ
+        sr.graphicalProperties.line.solidFill = col
         sr.graphicalProperties.line.width = 19050
-        sr.graphicalProperties.line.prstDash = dash
         sr.smooth = False
     ch.legend.position = "b"
     s.add_chart(ch, "F4")
@@ -1795,7 +1794,7 @@ def recalc_excel(path):
 # ---------------------------------------------------------------- Bản vẽ DXF
 LAYERS = {
     "SN-RanhGioi": 7, "SN-Luoi": 8, "SN-DiemDo": 8, "SN-Nut": 7, "SN-DuongKhong": 7,
-    "SN-Dap": 254, "SN-Dao": 8, "SN-O": 7, "SN-Bang": 7, "SN-Taluy": 8, "SN-HoMong": 7,
+    "SN-Dap": 3, "SN-Dao": 1, "SN-O": 7, "SN-Bang": 7, "SN-Taluy": 8, "SN-HoMong": 7,
     "SN-TIN-TuNhien": 9, "SN-TIN-ThietKe": 9, "SN-DiemTK": 8,
 }
 
@@ -1859,11 +1858,10 @@ def write_dxf(path, zones, pts, cfg, K, bal, T=None, X=None, tin=None):
                 msp.add_text(f"{zz:.3f}", dxfattribs={"layer": "SN-DiemTK", "style": "SN", "height": th * 0.55, "insert": (x, y)})
 
     def hatch(p, layer, kind):
-        # đắp: nền xám nhạt; đào: gạch chéo ANSI31. In đen trắng vẫn phân biệt được
-        h = msp.add_hatch(color=256, dxfattribs={"layer": layer})
-        if kind == "dao":
-            h.set_pattern_fill("ANSI31", scale=cfg["step"] * 0.04)
+        # đắp: tô xanh lá, đào: tô đỏ, trong suốt 50% để vẫn đọc được lưới và chữ
+        h = msp.add_hatch(color=3 if kind == "dap" else 1, dxfattribs={"layer": layer})
         h.paths.add_polyline_path([tuple(q) for q in p], is_closed=True)
+        h.transparency = 0.5
 
     for z in zones:
         msp.add_lwpolyline(list(z["poly"].exterior.coords[:-1]), close=True,
@@ -1944,7 +1942,8 @@ def write_dxf(path, zones, pts, cfg, K, bal, T=None, X=None, tin=None):
 
 # ---------------------------------------------------------------- PDF báo cáo
 def write_pdf(path, zones, cfg, K, bal, Q, T=None, X=None):
-    """Báo cáo PDF khổ A4 ngang, trình bày đen trắng như bản vẽ: đắp tô xám nhạt, đào gạch chéo."""
+    """Báo cáo PDF khổ A4 ngang: mặt bằng đắp tô xanh, đào tô đỏ; bảng kẻ ô đen."""
+    C_DAP, C_DAO = "#8fcf8f", "#ef8a80"
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -1969,8 +1968,8 @@ def write_pdf(path, zones, cfg, K, bal, Q, T=None, X=None):
         fig = plt.figure(figsize=(11.69, 8.27))
         head(fig, "MẶT BẰNG ĐÀO ĐẮP THEO Ô LƯỚI")
         ax = fig.add_axes([0.04, 0.08, 0.92, 0.82])
-        ax.add_collection(PolyCollection(fills, facecolors="0.82", edgecolors="none"))
-        ax.add_collection(PolyCollection(cuts, facecolors="white", edgecolors="0.25", hatch="////", linewidths=0))
+        ax.add_collection(PolyCollection(fills, facecolors=C_DAP, edgecolors="none"))
+        ax.add_collection(PolyCollection(cuts, facecolors=C_DAO, edgecolors="none"))
         for z in zones:
             ax.add_collection(LineCollection([c["xy"].tolist() + [c["xy"][0].tolist()] for c in z["cells"]], colors="0.45", linewidths=.2))
             for c in z["cells"]:
@@ -1990,8 +1989,8 @@ def write_pdf(path, zones, cfg, K, bal, Q, T=None, X=None):
         ax.set_ylabel("Y (m)", fontsize=8)
         ax.tick_params(labelsize=7)
         ax.ticklabel_format(useOffset=False, style="plain")
-        hs = [Patch(facecolor="0.82", edgecolor="k", lw=.5, label="Đắp"),
-              Patch(facecolor="white", edgecolor="k", lw=.5, hatch="////", label="Đào"),
+        hs = [Patch(facecolor=C_DAP, edgecolor="k", lw=.5, label="Đắp"),
+              Patch(facecolor=C_DAO, edgecolor="k", lw=.5, label="Đào"),
               plt.Line2D([], [], color="k", lw=.6, ls="--", label="Đường h = 0")]
         ax.legend(handles=hs, loc="lower right", fontsize=8, frameon=True, edgecolor="k", fancybox=False)
         pdf.savefig(fig)
@@ -2032,8 +2031,8 @@ def write_pdf(path, zones, cfg, K, bal, Q, T=None, X=None):
                 + f" (K = {K}): {lv} m", fontsize=9, transform=a1.transAxes)
         a2 = fig.add_axes([0.08, 0.08, 0.6, 0.36])
         tt, vf, vc = map(np.array, zip(*bal[1]))
-        a2.plot(tt, vf, color="k", lw=1.2, label="V đắp")
-        a2.plot(tt, vc, color="k", lw=1.2, ls="--", label="V đào")
+        a2.plot(tt, vf, color="#2e8540", lw=1.4, label="V đắp")
+        a2.plot(tt, vc, color="#c63a30", lw=1.4, label="V đào")
         a2.axvline(bal[0], color="k", ls=":", lw=.8)
         a2.set_xlabel("Cao độ san phẳng (m)" if bal_mode(bal) == "level" else "Dịch mặt thiết kế (m)", fontsize=8)
         a2.set_ylabel("Khối lượng (m³)", fontsize=8)
