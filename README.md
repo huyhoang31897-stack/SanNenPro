@@ -65,7 +65,7 @@ Tên layer tùy ý, chương trình tự nhận. Nhận sai thì bấm **Đọc 
 
 ## Đã kiểm tra
 
-55 phép kiểm tra có đáp số tính tay đều đạt (`test_sannen.py`), gồm taluy, hố móng, cọc, bóc phong hoá và cân bằng. Đối chiếu với HML trên 649 ô của một công trình thực tế, 617 ô lệch không quá 0,02. 32 ô còn lại lệch do làm tròn cao độ nút hoặc do đỉnh có h = 0.
+58 phép kiểm tra có đáp số tính tay đều đạt (`test_sannen.py`), gồm taluy, hố móng, cọc, bóc phong hoá và cân bằng. Đối chiếu với HML trên 649 ô của một công trình thực tế, 617 ô lệch không quá 0,02. 32 ô còn lại lệch do làm tròn cao độ nút hoặc do đỉnh có h = 0.
 
 ## Ví dụ thực tế
 
@@ -84,6 +84,12 @@ Khu đất 7 khu vực, khoảng 16.400 m², đã tính bằng HML. Chạy lại
 ```bash
 python baocao_a3.py --kq KetQua --khung khung_ten.pdf --cong-trinh "SAN NỀN KHU A" --ma SN-A --ghi-chu ghichu.txt --out BaoCao_A3.pdf
 ```
+
+## Bàn giao và công cụ phụ
+
+- `BAN_GIAO.md`: tình trạng, quy trình đầy đủ từ bản vẽ khảo sát đến báo cáo gửi đi, ca tính thực tế gần nhất, việc còn mở.
+- `tools/autocad/doc_layer.ps1`, `tools/autocad/chep_diem.ps1`: xem layer và chép điểm đo giữa hai bản vẽ DWG qua AutoCAD.
+- `tools/gui_telegram.py`: gửi kết quả qua Telegram bot.
 
 ## Trong AutoCAD
 

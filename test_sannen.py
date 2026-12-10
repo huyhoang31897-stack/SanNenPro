@@ -322,4 +322,16 @@ m.add_text("-5.0", dxfattribs={"layer": "TL-HoMong", "insert": (10, 10)})
 f = d / "ho giat cap.dxf"; doc.saveas(f)
 r = sn.run([f], dict(sn.DEFAULTS, td=0.0, pit_slope=0), d / "out3", no_dwg=True)
 check("Hố giật cấp từ DXF: tổng", sum(p["v"] for p in r["X"]["pits"]), 1100, 1e-6)
+# bộ báo cáo A3: chạy được trên kết quả mẫu, có nền trắng (không đen trên điện thoại), số tổng khớp JSON
+import baocao_a3, pymupdf, json
+r = sn.run([Path(__file__).parent / "mau" / "Khu_dat_mau.dxf"], dict(sn.DEFAULTS, td=-0.6), d / "out_a3", no_dwg=True)
+pa = d / "a3.pdf"
+baocao_a3.main(["--kq", str(d / "out_a3"), "--no-3d", "--out", str(pa)])
+da = pymupdf.open(pa)
+check("Báo cáo A3: số trang >= 3", da.page_count >= 3, True, 0)
+px = da[1].get_pixmap(dpi=10, alpha=True)
+_al = px.samples[3::4]   # mép trang lẻ pixel nên bỏ qua, chỉ cần gần như toàn bộ đục
+check("Báo cáo A3: trang 2 có nền trắng", sum(1 for v in _al if v == 255) / len(_al) > 0.95, True, 0)
+kq = json.loads((d / "out_a3" / "SanNen_KetQua.json").read_text(encoding="utf-8"))
+check("Báo cáo A3: tổng đắp TIN in đúng", baocao_a3.vn(kq["totals"]["fill_tin_m3"]) in da[0].get_text(), True, 0)
 print("TONG:", sum(R), "/", len(R), flush=True)
